@@ -1,9 +1,9 @@
 {
-  "name": "my-todo",
+  "name": "kidding-around",
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "homepage": "https://ayudhaa.github.io/my-todo",
+  "homepage": "https://ayudhaa.github.io/kidding-around",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

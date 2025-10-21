@@ -1,12 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import Header from './components/Header';
-import FilterBar from './components/FilterBar';
-import TodoItem from './components/TodoItem';
-import Footer from './components/Footer';
+import React, { useState, useRef, useEffect } from 'react';
 import { Notify } from 'notiflix';
-
-const STORAGE_KEY = 'portfolio_todos_v1';
-
+import Header from './components/Header';
+import StatsCard from './components/StatsCard';
+import Footer from './components/Footer';
 Notify.init({
   width: '320px',
   position: 'right-top',
@@ -17,106 +13,137 @@ Notify.init({
 });
 
 export default function App() {
-  const [todos, setTodos] = useState(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
-
-  const [text, setText] = useState('');
-  const [filter, setFilter] = useState('all');
-  const [editingId, setEditingId] = useState(null);
-  const [editingText, setEditingText] = useState('');
-
+  const [name, setName] = useState('');
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [predictionStatus, setPredictionStatus] = useState('idle');
+  const inputRef = useRef(null);
+  
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
-  }, [todos]);
+    if (inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, []);
 
-  const addTodo = (e) => {
+  const fetchAge = async (e) => {
     e.preventDefault();
-    const v = text.trim();
-    
-    if (!v) {
-      Notify.warning('Please enter a task');
+    const cleanName = name.trim();
+    if (!cleanName) {
+      setPredictionStatus('entername');
+      if (inputRef.current) {
+        inputRef.current.focus();
+      }
       return;
     }
-    
-    setTodos([{ id: Date.now().toString(), text: v, completed: false, createdAt: new Date().toISOString() }, ...todos]);
-    setText('');
-    Notify.success('Task added');
+
+    setLoading(true);
+    setResult(null);
+    setPredictionStatus('idle');
+    try {
+      const res = await fetch(`https://api.agify.io?name=${cleanName}`);
+      const data = await res.json();
+      if (data.age !== null) {
+        setResult(data);
+        setPredictionStatus('success');
+      } else {
+        setPredictionStatus('notfound');
+      }
+    } catch (error) {
+      console.error(error);
+      setPredictionStatus('notfound');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const toggle = (id) => setTodos(todos.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
-  const remove = (id) => setTodos(todos.filter(t => t.id !== id));
-
-  const startEdit = (todo) => { setEditingId(todo.id); setEditingText(todo.text); };
-  const cancelEdit = () => { setEditingId(null); setEditingText(''); };
-  const saveEdit = (id) => {
-    const v = editingText.trim();
-    if (!v) remove(id);
-    else setTodos(todos.map(t => t.id === id ? { ...t, text: v } : t));
-    cancelEdit();
+  const handleClear = () => {
+    setName('');
+    setResult(null);
+    setPredictionStatus('idle');
+    if (inputRef.current) {
+      inputRef.current.focus();
+    }
   };
 
-  const clearCompleted = () => setTodos(todos.filter(t => !t.completed));
-  const filtered = todos.filter(t => filter === 'active' ? !t.completed : filter === 'completed' ? t.completed : true);
-  const remaining = todos.filter(t => !t.completed).length;
+  const getStatusEmoji = () => {
+    if (loading) return '⏳';
+    if (predictionStatus === 'success') return '😊';
+    if (predictionStatus === 'notfound') return '😔';
+    if (predictionStatus === 'entername') return '🧐';
+    return '😄';
+  };
 
+  const getStatusText = () => {
+    if (loading) return 'Predicting age...';
+    if (predictionStatus === 'success') return 'Prediction successful!';
+    if (predictionStatus === 'notfound') return 'No prediction found for that name';
+    return 'Enter a name to predict age..';
+  };
+
+  const showClearButton = result || predictionStatus === 'notfound';
   return (
-    <div className="min-h-screen bg-gradient-to-br from-rose-50 to-orange-50 p-4">
-      <div className="max-w-md mx-auto">
-        <div className="bg-white/70 backdrop-blur-sm rounded-2xl shadow-sm border border-white/50 p-6">
-          <Header remaining={remaining} total={todos.length} />
-          
-          <form onSubmit={addTodo} className="mb-6">
-            <div className="flex gap-2">
-              <input
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                className="flex-1 border border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-rose-200 bg-white/80 text-gray-700 placeholder-gray-400 transition-all duration-200"
-                placeholder="Add a new task..."
-              />
-              <button 
-                type="submit" 
-                className="bg-rose-100 text-rose-700 rounded-xl px-4 py-3 hover:bg-rose-200 transition-all duration-200 font-medium whitespace-nowrap"
+    <div className="min-h-screen bg-gradient-to-br from-rose-50 to-orange-50 flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white/80 backdrop-blur-sm rounded-2xl shadow-md border border-white/50 p-4 sm:p-6 flex flex-col">
+        <Header />
+        <form onSubmit={fetchAge} className="mb-6">
+          <div className="flex flex-col sm:flex-row gap-2 sm:gap-2">
+            <input
+              ref={inputRef}
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="flex-1 border border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-rose-200 bg-white/80 text-gray-700 placeholder-gray-400 transition-all duration-200 text-base"
+              placeholder="Enter a name..."
+              disabled={loading}
+              autoFocus
+            />
+            <div className="flex gap-2 w-full sm:w-auto">
+              <button
+                type="submit"
+                className="flex-1 bg-rose-100 text-rose-700 rounded-xl px-4 py-3 hover:bg-rose-200 transition-all duration-200 font-medium whitespace-nowrap disabled:opacity-50 text-base"
+                disabled={loading}
               >
-                Add
+                {loading ? 'Loading...' : 'Predict'}
               </button>
-            </div>
-          </form>
 
-          <FilterBar filter={filter} setFilter={setFilter} clearCompleted={clearCompleted} />
-
-          <div className="bg-white/50 rounded-xl p-2">
-            <ul className="space-y-2 max-h-[400px] overflow-y-auto custom-scrollbar">
-              {filtered.length === 0 && (
-                <li className="text-center text-gray-400 py-8">
-                  <div className="text-4xl mb-3">✨</div>
-                  <div>No tasks yet</div>
-                </li>
+              {showClearButton && (
+                <button
+                  type="button"
+                  onClick={handleClear}
+                  className="flex-1 bg-gray-100 text-gray-700 rounded-xl px-4 py-3 hover:bg-gray-200 transition-all duration-200 font-medium whitespace-nowrap text-base"
+                >
+                  Clear
+                </button>
               )}
-              {filtered.map(todo => (
-                <TodoItem
-                  key={todo.id}
-                  todo={todo}
-                  toggle={toggle}
-                  remove={remove}
-                  startEdit={startEdit}
-                  editingId={editingId}
-                  editingText={editingText}
-                  setEditingText={setEditingText}
-                  saveEdit={saveEdit}
-                  cancelEdit={cancelEdit}
-                />
-              ))}
-            </ul>
+            </div>
           </div>
+        </form>
 
-          <Footer />
-        </div>
+        {result && (
+          <div className="space-y-3">
+            <StatsCard
+              title="Name"
+              value={result.name}
+              color="purple"
+              icon="🧑"
+            />
+            <StatsCard
+              title="Predicted Age"
+              value={result.age}
+              color="green"
+              icon="🎂"
+            />
+          </div>
+        )}
+
+        {!loading && (
+          <div className="text-center text-gray-400 mt-8 sm:mt-10">
+            <div className="text-4xl sm:text-5xl mb-3">{getStatusEmoji()}</div>
+            <div className="text-sm sm:text-base">{getStatusText()}</div>
+          </div>
+        )}
+
+        <Footer />
       </div>
     </div>
   );
